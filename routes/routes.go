@@ -87,6 +87,13 @@ func SetupRoutes(router fiber.Router) {
 	publicStore.Get("/:slug", controller.GetStoreBySlug)
 	publicStore.Get("/:storeID/categories", controller.GetCategoriesPublic)
 
+	// Public SEO, Sitemap, llms.txt & Crawler Pre-render endpoints
+	router.Get("/public/sitemap.xml", controller.GetDynamicSitemap)
+	router.Get("/public/llms.txt", controller.GetLlmsTxt)
+	router.Get("/public/seo/store/:slug", controller.GetStoreCrawlerHTML)
+	router.Get("/public/seo/store/:slug/p/:productId", controller.GetStoreCrawlerHTML)
+	router.Get("/public/seo/order/:slug", controller.GetStoreCrawlerHTML)
+
 	// Public order and upload
 	router.Post("/upload", controller.PublicUploadImage)
 	router.Post("/public/store/:storeID/orders", controller.PublicCreateOrder)

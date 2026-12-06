@@ -38,11 +38,16 @@ type Store struct {
 	BannerImages  pq.StringArray `json:"bannerimages"   gorm:"type:text[]"`
 	Slug          string         `json:"slug"           gorm:"uniqueIndex;not null"`
 	StoreTemplate string         `json:"store_template" gorm:"type:varchar(50);default:'classic'"`
+	ThemeColor    string         `json:"themeColor"     gorm:"type:varchar(30);default:'#422ad5'"`
+	ThemeAccent   string         `json:"themeAccent"    gorm:"type:varchar(30);default:''"`
+	ThemeSurface  string         `json:"themeSurface"   gorm:"type:varchar(30);default:''"`
 	
 	Plan               string         `json:"plan"           gorm:"-"`
 	PlanFeatures       datatypes.JSON `json:"planFeatures"   gorm:"-"`
 	SubscriptionStatus string         `json:"subscriptionStatus" gorm:"-"`
 	SubscriptionExpiry string         `json:"subscriptionExpiry" gorm:"-"`
+	OwnerName          string         `json:"ownerName"      gorm:"-"`
+	OwnerEmail         string         `json:"ownerEmail"     gorm:"-"`
 	ExtraOrderLimit    int            `json:"extraOrderLimit" gorm:"default:0"`
 	ExtraOrdersExpiry  *time.Time     `json:"extraOrdersExpiry"`
 

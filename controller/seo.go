@@ -69,24 +69,10 @@ func CreateSEO(c fiber.Ctx) error {
 	seoReq.Description = strings.TrimSpace(seoReq.Description)
 	seoReq.Keywords = strings.TrimSpace(seoReq.Keywords)
 
-	if seoReq.Title == "" {
+	if seoReq.Title == "" && seoReq.Description == "" && seoReq.Keywords == "" && len(seoReq.OgImageUrl) == 0 {
 		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
 			"success": false,
-			"message": "SEO title is required",
-		})
-	}
-
-	if seoReq.Description == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "SEO discription is required",
-		})
-	}
-
-	if seoReq.Keywords == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "SEO Keywords is required",
+			"message": "At least one SEO field is required",
 		})
 	}
 
@@ -126,17 +112,6 @@ func UpdateSEO(c fiber.Ctx) error {
 		})
 	}
 
-	seoIDParam := c.Params("seoID")
-
-	seoID, err := uuid.Parse(seoIDParam)
-
-	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"success": false,
-			"message": "Invalid SEO ID",
-		})
-	}
-
 	userIDValue := c.Locals("userID")
 	userIDString, ok := userIDValue.(string)
 
@@ -164,15 +139,6 @@ func UpdateSEO(c fiber.Ctx) error {
 		})
 	}
 
-	var seo models.SEO
-
-	if err := db.DB.Where("id = ? AND store_id = ? AND user_id = ? ", seoID, storeID, userID).First(&seo).Error; err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
-			"success": false,
-			"message": "SEO not found for this store",
-		})
-	}
-
 	var seoReq requests.UpdateSeoRequest
 
 	if err := c.Bind().Body(&seoReq); err != nil {
@@ -186,45 +152,48 @@ func UpdateSEO(c fiber.Ctx) error {
 	seoReq.Description = strings.TrimSpace(seoReq.Description)
 	seoReq.Keywords = strings.TrimSpace(seoReq.Keywords)
 
-	if seoReq.Title == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "SEO title is required",
-		})
-	}
-
-	if seoReq.Description == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "SEO discription is required",
-		})
-	}
-
-	if seoReq.Keywords == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-				"success": false,
-			"message": "SEO Keywords is required",
-			})
+	var seo models.SEO
+	if err := db.DB.Where("store_id = ? AND user_id = ?", storeID, userID).First(&seo).Error; err != nil {
+		// Create SEO record if it doesn't exist yet
+		seo = models.SEO{
+			UserID:      userID,
+			StoreID:     storeID,
+			Title:       seoReq.Title,
+			Description: seoReq.Description,
+			Keywords:    seoReq.Keywords,
+			OgImageUrl:  seoReq.OgImageUrl,
 		}
-
-		seo.Title = seoReq.Title
-		seo.Description = seoReq.Description
-		seo.Keywords = seoReq.Keywords
-		seo.OgImageUrl = seoReq.OgImageUrl
-
-		if err := db.DB.Save(&seo).Error; err != nil {
+		if err := db.DB.Create(&seo).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{
 				"success": false,
-				"message": "Could not update SEO",
+				"message": "Could not save SEO",
 				"error":   err.Error(),
 			})
 		}
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{
+			"success": true,
+			"message": "SEO saved successfully",
+			"data":    seo,
+		})
+	}
+
+	seo.Title = seoReq.Title
+	seo.Description = seoReq.Description
+	seo.Keywords = seoReq.Keywords
+	seo.OgImageUrl = seoReq.OgImageUrl
+
+	if err := db.DB.Save(&seo).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Could not update SEO",
+			"error":   err.Error(),
+		})
+	}
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success": true,
 		"message": "SEO updated successfully",
 		"data":    seo,
 	})
-
 }
 
 func GetMyStoreSEO(c fiber.Ctx) error {

@@ -84,30 +84,6 @@ func CreateAddress(c fiber.Ctx) error {
 			"message": "Address Street is required",
 		})
 	}
-	if addressReq.City == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address City is required",
-		})
-	}
-	if addressReq.State == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address State is required",
-		})
-	}
-	if addressReq.Country == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address Country is required",
-		})
-	}
-	if addressReq.PostalCode == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address PostalCode is required",
-		})
-	}
 
 	addressCreation := models.Address{
 		UserID:     userID,
@@ -147,17 +123,6 @@ func UpdateAddress(c fiber.Ctx) error {
 		})
 	}
 
-	addressIDParam := c.Params("addressID")
-
-	addressID, err := uuid.Parse(addressIDParam)
-
-	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"success": false,
-			"message": "Invalid Address ID",
-		})
-	}
-
 	userIDValue := c.Locals("userID")
 	userIDString, ok := userIDValue.(string)
 
@@ -185,15 +150,6 @@ func UpdateAddress(c fiber.Ctx) error {
 		})
 	}
 
-	var address models.Address
-
-	if err := db.DB.Where("id = ? AND store_id = ? AND user_id = ? ", addressID, storeID, userID).First(&address).Error; err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
-			"success": false,
-			"message": "Address not found for this store",
-		})
-	}
-
 	var addressReq requests.UpdateAddressRequest
 
 	if err := c.Bind().Body(&addressReq); err != nil {
@@ -215,28 +171,29 @@ func UpdateAddress(c fiber.Ctx) error {
 			"message": "Address Street is required",
 		})
 	}
-	if addressReq.City == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address City is required",
-		})
-	}
-	if addressReq.State == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address State is required",
-		})
-	}
-	if addressReq.Country == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address Country is required",
-		})
-	}
-	if addressReq.PostalCode == "" {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
-			"success": false,
-			"message": "Address PostalCode is required",
+
+	var address models.Address
+	if err := db.DB.Where("store_id = ? AND user_id = ?", storeID, userID).First(&address).Error; err != nil {
+		address = models.Address{
+			UserID:     userID,
+			StoreID:    storeID,
+			Street:     addressReq.Street,
+			City:       addressReq.City,
+			State:      addressReq.State,
+			Country:    addressReq.Country,
+			PostalCode: addressReq.PostalCode,
+		}
+		if err := db.DB.Create(&address).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{
+				"success": false,
+				"message": "Could not save address",
+				"error":   err.Error(),
+			})
+		}
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{
+			"success": true,
+			"message": "Address saved successfully",
+			"data":    address,
 		})
 	}
 
@@ -258,7 +215,6 @@ func UpdateAddress(c fiber.Ctx) error {
 		"message": "address updated successfully",
 		"data":    address,
 	})
-
 }
 
 func GetMyStoreAddress(c fiber.Ctx) error {

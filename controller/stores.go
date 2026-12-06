@@ -324,6 +324,20 @@ func UpdateStore(c fiber.Ctx) error {
 	if storeReq.StoreTemplate != "" {
 		store.StoreTemplate = storeReq.StoreTemplate
 	}
+	if storeReq.ThemeColor != nil {
+		trimmed := strings.TrimSpace(*storeReq.ThemeColor)
+		if trimmed != "" {
+			store.ThemeColor = trimmed
+		} else {
+			store.ThemeColor = "#422ad5"
+		}
+	}
+	if storeReq.ThemeAccent != nil {
+		store.ThemeAccent = strings.TrimSpace(*storeReq.ThemeAccent)
+	}
+	if storeReq.ThemeSurface != nil {
+		store.ThemeSurface = strings.TrimSpace(*storeReq.ThemeSurface)
+	}
 
 	if err := db.DB.Save(&store).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -334,6 +348,7 @@ func UpdateStore(c fiber.Ctx) error {
 	}
 
 	populateStorePlan(&store)
+	populateStoreOwner(&store)
 
 	services.Log(c, services.Activity{
 		Action:      services.ActionUpdateStore,
@@ -415,6 +430,7 @@ func GetAllStores(c fiber.Ctx) error {
 	for i := range stores {
 		populateStorePlan(&stores[i])
 	}
+	populateStoreOwners(stores)
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success": true,
@@ -469,15 +485,20 @@ func GetMyStore(c fiber.Ctx) error {
 }
 
 type AdminUpdateStoreInput struct {
-	Name              string `json:"storeName"`
-	Slug              string `json:"slug"`
-	Number            string `json:"number"`
-	Description       string `json:"description"`
-	StoreTemplate     string `json:"storeTemplate"`
-	PlanName          string `json:"planName"`
-	IsSuspended       *bool  `json:"isSuspended"`
-	PauseSubscription *bool  `json:"pauseSubscription"`
-	ExtraOrderLimit   *int   `json:"extraOrderLimit"`
+	Name              string  `json:"storeName"`
+	Slug              string  `json:"slug"`
+	Number            string  `json:"number"`
+	Description       string  `json:"description"`
+	FacebookURL       *string `json:"facebookurl"`
+	InstaURL          *string `json:"instaurl"`
+	MapLink           *string `json:"maplink"`
+	UpiId             *string `json:"upiId"`
+	UpiName           *string `json:"upiName"`
+	StoreTemplate     string  `json:"storeTemplate"`
+	PlanName          string  `json:"planName"`
+	IsSuspended       *bool   `json:"isSuspended"`
+	PauseSubscription *bool   `json:"pauseSubscription"`
+	ExtraOrderLimit   *int    `json:"extraOrderLimit"`
 }
 
 func AdminUpdateStore(c fiber.Ctx) error {
@@ -520,6 +541,21 @@ func AdminUpdateStore(c fiber.Ctx) error {
 	store.Slug = input.Slug
 	store.Number = input.Number
 	store.Description = input.Description
+	if input.FacebookURL != nil {
+		store.FacebookURL = strings.TrimSpace(*input.FacebookURL)
+	}
+	if input.InstaURL != nil {
+		store.InstaURL = strings.TrimSpace(*input.InstaURL)
+	}
+	if input.MapLink != nil {
+		store.MapLink = strings.TrimSpace(*input.MapLink)
+	}
+	if input.UpiId != nil {
+		store.UpiId = strings.TrimSpace(*input.UpiId)
+	}
+	if input.UpiName != nil {
+		store.UpiName = strings.TrimSpace(*input.UpiName)
+	}
 	store.StoreTemplate = input.StoreTemplate
 	if input.IsSuspended != nil {
 		store.IsSuspended = *input.IsSuspended
@@ -579,6 +615,7 @@ func AdminUpdateStore(c fiber.Ctx) error {
 	}
 
 	populateStorePlan(&store)
+	populateStoreOwner(&store)
 
 	services.Log(c, services.Activity{
 		Action:      services.ActionUpdateStore,
@@ -596,6 +633,31 @@ func AdminUpdateStore(c fiber.Ctx) error {
 	})
 }
 
+func deleteStoreCascade(tx *gorm.DB, storeID uuid.UUID) error {
+	if err := tx.Where("store_id = ?", storeID).Delete(&models.Product{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("store_id = ?", storeID).Delete(&models.Category{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("store_id = ?", storeID).Delete(&models.Orders{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("store_id = ?", storeID).Delete(&models.SubscriptionUsage{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("store_id = ?", storeID).Delete(&models.Subscription{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("store_id = ?", storeID).Delete(&models.Address{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("store_id = ?", storeID).Delete(&models.SEO{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("id = ?", storeID).Delete(&models.Store{}).Error
+}
+
 func AdminDeleteStore(c fiber.Ctx) error {
 	id := c.Params("id")
 	storeUUID, err := uuid.Parse(id)
@@ -609,19 +671,14 @@ func AdminDeleteStore(c fiber.Ctx) error {
 	}
 
 	tx := db.DB.Begin()
-
-	// Soft-delete matching store elements
-	tx.Where("store_id = ?", store.ID).Delete(&models.Product{})
-	tx.Where("store_id = ?", store.ID).Delete(&models.Category{})
-	tx.Where("store_id = ?", store.ID).Delete(&models.Orders{})
-	tx.Where("store_id = ?", store.ID).Delete(&models.Subscription{})
-	
-	if err := tx.Delete(&store).Error; err != nil {
+	if err := deleteStoreCascade(tx, store.ID); err != nil {
 		tx.Rollback()
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"success": false, "message": "Could not delete store"})
 	}
 
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"success": false, "message": "Could not delete store"})
+	}
 
 	services.Log(c, services.Activity{
 		Action:      services.ActionDeleteStore,
@@ -655,5 +712,44 @@ func populateStorePlan(store *models.Store) {
 		store.SubscriptionStatus = "active"
 		store.SubscriptionExpiry = time.Now().AddDate(10, 0, 0).Format(time.RFC3339)
 		store.Plan = "growth"
+	}
+}
+
+func populateStoreOwner(store *models.Store) {
+	if store == nil {
+		return
+	}
+	var user models.User
+	if err := db.DB.Select("id, name, email").First(&user, "id = ?", store.UserID).Error; err == nil {
+		store.OwnerName = user.Name
+		store.OwnerEmail = user.Email
+	}
+}
+
+func populateStoreOwners(stores []models.Store) {
+	if len(stores) == 0 {
+		return
+	}
+	userIDSet := make(map[uuid.UUID]struct{}, len(stores))
+	userIDs := make([]uuid.UUID, 0, len(stores))
+	for _, s := range stores {
+		if _, exists := userIDSet[s.UserID]; !exists {
+			userIDSet[s.UserID] = struct{}{}
+			userIDs = append(userIDs, s.UserID)
+		}
+	}
+	var users []models.User
+	if err := db.DB.Select("id, name, email").Where("id IN ?", userIDs).Find(&users).Error; err != nil {
+		return
+	}
+	userMap := make(map[uuid.UUID]models.User, len(users))
+	for _, u := range users {
+		userMap[u.ID] = u
+	}
+	for i := range stores {
+		if u, ok := userMap[stores[i].UserID]; ok {
+			stores[i].OwnerName = u.Name
+			stores[i].OwnerEmail = u.Email
+		}
 	}
 }

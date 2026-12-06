@@ -230,10 +230,41 @@ func DeleteUser(c fiber.Ctx) error {
 		})
 	}
 
-	if err := db.DB.Delete(&user).Error; err != nil {
+	tx := db.DB.Begin()
+
+	var userStores []models.Store
+	if err := tx.Where("user_id = ?", user.ID).Find(&userStores).Error; err != nil {
+		tx.Rollback()
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"error":   "Could not look up user stores",
+		})
+	}
+
+	deletedStoreNames := make([]string, 0, len(userStores))
+	for _, store := range userStores {
+		if err := deleteStoreCascade(tx, store.ID); err != nil {
+			tx.Rollback()
+			return c.Status(500).JSON(fiber.Map{
+				"success": false,
+				"error":   "Could not delete user's store",
+			})
+		}
+		deletedStoreNames = append(deletedStoreNames, store.Name)
+	}
+
+	if err := tx.Delete(&user).Error; err != nil {
+		tx.Rollback()
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
 			"error":   "Could not delete user",
+		})
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"error":   "Could not complete user deletion",
 		})
 	}
 
@@ -243,12 +274,12 @@ func DeleteUser(c fiber.Ctx) error {
 		ResourceID:  &user.ID,
 		Description: "Admin deleted user: " + user.Email,
 		Success:     true,
-		Metadata:    fiber.Map{"email": user.Email},
+		Metadata:    fiber.Map{"email": user.Email, "deletedStores": deletedStoreNames},
 	})
 
 	return c.JSON(fiber.Map{
 		"success": true,
-		"message": "User deleted successfully",
+		"message": "User and associated store deleted successfully",
 	})
 }
 

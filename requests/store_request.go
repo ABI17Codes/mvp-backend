@@ -27,6 +27,9 @@ type UpdateStoreRequest struct {
 	BannerImages   []string `json:"bannerimages"`
 	Slug           string   `json:"slug"`
 	StoreTemplate  string   `json:"store_template"`
+	ThemeColor     *string  `json:"themeColor"`
+	ThemeAccent    *string  `json:"themeAccent"`
+	ThemeSurface   *string  `json:"themeSurface"`
 
 	DeliveryCharge        *float64 `json:"deliveryCharge"`
 	FreeDeliveryEnabled   *bool    `json:"freeDeliveryEnabled"`
