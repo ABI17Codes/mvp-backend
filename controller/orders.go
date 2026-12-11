@@ -24,7 +24,7 @@ type OrderCartItem struct {
 	Image       string `json:"image,omitempty"`
 }
 
-func calculateOrderTotals(store *models.Store, rawOrderItems interface{}) ([]byte, int, int, int, error) {
+func calculateOrderTotals(store *models.Store, rawOrderItems interface{}, requireVerifiedCatalog bool) ([]byte, int, int, int, error) {
 	if rawOrderItems == nil {
 		return nil, 0, 0, 0, fmt.Errorf("Order items are required")
 	}
@@ -48,12 +48,16 @@ func calculateOrderTotals(store *models.Store, rawOrderItems interface{}) ([]byt
 		}
 
 		unitPrice := item.Price
+		verified := false
 
 		if item.ProductID != "" && item.ProductID != "00000000-0000-0000-0000-000000000000" {
 			prodUUID, err := uuid.Parse(item.ProductID)
 			if err == nil {
 				var prod models.Product
 				if err := db.DB.Where("id = ? AND store_id = ?", prodUUID, store.ID).First(&prod).Error; err == nil {
+					if requireVerifiedCatalog && prod.OutOfStock {
+						return nil, 0, 0, 0, fmt.Errorf("Product %s is currently out of stock", prod.Name)
+					}
 					unitPrice = prod.Price
 					if prod.OfferPrice > 0 && prod.OfferPrice < prod.Price {
 						unitPrice = prod.OfferPrice
@@ -62,8 +66,13 @@ func calculateOrderTotals(store *models.Store, rawOrderItems interface{}) ([]byt
 					if len(prod.Images) > 0 && item.Image == "" {
 						item.Image = prod.Images[0]
 					}
+					verified = true
 				}
 			}
+		}
+
+		if requireVerifiedCatalog && !verified {
+			return nil, 0, 0, 0, fmt.Errorf("One or more selected products could not be verified")
 		}
 
 		if unitPrice < 0 {
@@ -164,7 +173,7 @@ func CreateOrder(c fiber.Ctx) error {
 	}
 
 	// Calculate product prices, delivery charge, and totals on backend
-	orderItemsJson, calcSubtotal, calcDeliveryCharge, calcTotal, err := calculateOrderTotals(&store, orderReq.OrderItems)
+	orderItemsJson, calcSubtotal, calcDeliveryCharge, calcTotal, err := calculateOrderTotals(&store, orderReq.OrderItems, false)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
@@ -406,6 +415,13 @@ func PublicCreateOrder(c fiber.Ctx) error {
 		})
 	}
 
+	if store.IsSuspended {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+			"success": false,
+			"message": "This store is temporarily suspended and cannot accept orders",
+		})
+	}
+
 	var orderReq requests.CreateOrderRequest
 
 	if err := c.Bind().Body(&orderReq); err != nil {
@@ -471,7 +487,7 @@ func PublicCreateOrder(c fiber.Ctx) error {
 	}
 
 	// Calculate product prices, delivery charge, and totals on backend
-	orderItemsJson, calcSubtotal, calcDeliveryCharge, calcTotal, err := calculateOrderTotals(&store, orderReq.OrderItems)
+	orderItemsJson, calcSubtotal, calcDeliveryCharge, calcTotal, err := calculateOrderTotals(&store, orderReq.OrderItems, true)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,

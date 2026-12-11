@@ -50,7 +50,7 @@ func CreateProduct(c fiber.Ctx) error {
 		})
 	}
 
-	// Product limit enforcement based on store subscription / plan
+	// Free launch access: unlimited products unless explicitly limited by an active plan
 	var sub models.Subscription
 	errSub := db.DB.Preload("Plan").
 		Joins("JOIN plans ON plans.id = subscriptions.plan_id").
@@ -61,13 +61,6 @@ func CreateProduct(c fiber.Ctx) error {
 	var productLimit int = 0
 	if errSub == nil && sub.Plan.ProductLimit > 0 {
 		productLimit = sub.Plan.ProductLimit
-	} else {
-		var basicPlan models.Plan
-		if err := db.DB.Where("LOWER(name) = ? OR price = ?", "basic", 99).First(&basicPlan).Error; err == nil && basicPlan.ProductLimit > 0 {
-			productLimit = basicPlan.ProductLimit
-		} else {
-			productLimit = 50 // Standard plan default limit
-		}
 	}
 
 	if productLimit > 0 {

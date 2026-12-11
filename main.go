@@ -5,7 +5,8 @@ import (
 	"backend/models"
 	"backend/routes"
 	"log"
-	"os" 
+	"os"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -57,7 +58,20 @@ func main() {
 	// 	Format: "${requestid} ${status} ${method} ${path}\n",
 	// }))
 
-	url := os.Getenv("FRONTEND_URL")
+	url := strings.TrimSpace(os.Getenv("FRONTEND_URL"))
+	allowOrigins := []string{}
+	for _, origin := range strings.Split(url, ",") {
+		o := strings.TrimRight(strings.TrimSpace(origin), "/")
+		if o != "" {
+			allowOrigins = append(allowOrigins, o)
+			if o == "https://kadaitheru.com" {
+				allowOrigins = append(allowOrigins, "https://www.kadaitheru.com")
+			}
+		}
+	}
+	if len(allowOrigins) == 0 {
+		allowOrigins = []string{"http://localhost:5173"}
+	}
 
 	app.Use(limiter.New(limiter.Config{
 		Max:        100,
@@ -69,15 +83,14 @@ func main() {
 	}))
 
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: []string{
-			url,
-		},
+		AllowOrigins:     allowOrigins,
 		AllowCredentials: true,
 		AllowMethods: []string{
 			fiber.MethodGet,
 			fiber.MethodPost,
 			fiber.MethodPut,
 			fiber.MethodPatch,
+			fiber.MethodDelete,
 			fiber.MethodOptions,
 		},
 		AllowHeaders: []string{
